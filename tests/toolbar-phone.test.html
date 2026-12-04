@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Phone toolbar Tests</title>
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 960px; margin: 24px auto; padding: 0 16px; }
+        table { border-collapse: collapse; width: 100%; }
+        td { border-bottom: 1px solid #ddd; padding: 6px 8px; vertical-align: top; font-size: 0.85rem; }
+        tr.fail { background: #fff0f0; }
+        td:last-child { font-family: monospace; color: #666; }
+        #app { height: 844px; border: 0; }
+    </style>
+</head>
+<body>
+<h1>Phone toolbar: every control in the top row is on screen</h1>
+<p id="summary">Running…</p>
+<table><tbody id="results"></tbody></table>
+<div id="result" hidden></div>
+<iframe id="app" title="app under test"></iframe>
+<script type="module">
+    // The top toolbar row wraps on a phone, so Export and the template, size and format selectors
+    // can be reached; on a desktop window it stays one 50px row.
+    import {createHarness, assert, resetStorage} from './lib/harness.js';
+
+    const h = createHarness('TOOLBARPHONE');
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const frame = document.getElementById('app');
+    let win, doc;
+
+    async function waitFor(fn, what, ms = 8000) {
+        const end = Date.now() + ms;
+        while (Date.now() < end) {
+            try { if (fn()) return; } catch (_e) { /* not ready */ }
+            await sleep(30);
+        }
+        throw new Error('timed out waiting for ' + what);
+    }
+
+    async function boot(width, height) {
+        frame.style.width = width + 'px';
+        frame.style.height = height + 'px';
+        frame.src = '../index.html';
+        await new Promise(res => frame.addEventListener('load', res, {once: true}));
+        win = frame.contentWindow;
+        doc = frame.contentDocument;
+        await waitFor(() => win.__bd && win.__bd.docManager.currentId != null && doc.querySelector('#template-select option'), 'app boot');
+    }
+
+    // Visible controls in the top row: not the hidden file inputs, not the closed menus' items.
+    const controls = () => [...doc.querySelectorAll('#toolbar-nav :is(button, select, input)')]
+        .filter((el) => el.getClientRects().length > 0);
+
+    for (const width of [360, 390]) {
+        h.test(width + 'px: every control in the top row is inside the window, Export included', async () => {
+            await resetStorage();
+            await boot(width, 844);
+            const list = controls();
+            for (const id of ['btn-new', 'btn-export', 'template-select', 'export-paper-size', 'export-format', 'btn-theme']) {
+                assert(list.some((el) => el.id === id), id + ' is displayed');
+            }
+            const outside = list.filter((el) => {
+                const r = el.getBoundingClientRect();
+                return r.left < 0 || r.right > width + 0.5 || r.top < 0 || r.bottom > 844;
+            }).map((el) => el.id || el.textContent.trim());
+            assert(outside.length === 0, 'outside the ' + width + 'px window: ' + outside.join(', '));
+            const exp = doc.getElementById('btn-export').getBoundingClientRect();
+            assert(exp.width > 0 && exp.right <= width, 'Export spans ' + Math.round(exp.left) + ' to ' + Math.round(exp.right));
+            assert(doc.documentElement.scrollWidth <= width, 'the page does not scroll sideways: ' + doc.documentElement.scrollWidth);
+        });
+
+        h.test(width + 'px: the Import and More menus open inside the window', async () => {
+            for (const id of ['menu-import-trigger', 'menu-more-trigger']) {
+                const trigger = doc.getElementById(id);
+                trigger.click();
+                await waitFor(() => !doc.getElementById(trigger.getAttribute('aria-controls')).hidden, id + ' menu open');
+                const r = doc.getElementById(trigger.getAttribute('aria-controls')).getBoundingClientRect();
+                assert(r.left >= 0 && r.right <= width + 0.5 && r.bottom <= 844, id + ' menu spans ' + Math.round(r.left) + ' to ' + Math.round(r.right));
+                trigger.click();
+                await waitFor(() => doc.getElementById(trigger.getAttribute('aria-controls')).hidden, id + ' menu closed');
+            }
+        });
+
+        h.test(width + 'px: the editor, the footer and the keyboard order are intact', async () => {
+            const foot = doc.getElementById('footer').getBoundingClientRect();
+            assert(foot.bottom <= 844.5 && foot.height > 0, 'footer inside the window, bottom ' + foot.bottom);
+            const main = doc.getElementById('main').getBoundingClientRect();
+            assert(main.height > 100, 'the panes keep room: ' + Math.round(main.height));
+            const ids = controls().map((el) => el.id).filter(Boolean);
+            const order = ['btn-new', 'template-select', 'export-paper-size', 'export-format', 'btn-export', 'btn-theme'];
+            assert(order.every((id, i) => ids.indexOf(id) > (i ? ids.indexOf(order[i - 1]) : -1)), 'order in the page: ' + ids.join(','));
+        });
+    }
+
+    h.test('desktop 1400px: the top row is still one 50px row', async () => {
+        await boot(1400, 900);
+        const nav = doc.getElementById('toolbar-nav').getBoundingClientRect();
+        assert(Math.round(nav.height) === 50, 'row height ' + nav.height);
+        const tops = new Set(controls().map((el) => Math.round(el.getBoundingClientRect().top)));
+        assert(tops.size <= 2, 'controls on one line, tops: ' + [...tops].join(','));
+    });
+
+    h.run();
+</script>
+</body>
+</html>
