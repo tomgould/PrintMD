@@ -484,7 +484,6 @@ html, body {
 @media (max-width: 768px) {
     #main {
         flex-direction: column;
-        height: calc(100vh - var(--toolbar-nav-height) - var(--toolbar-fmt-height) - var(--footer-height));
     }
 
     #editor-pane {
@@ -509,6 +508,59 @@ html, body {
     #toolbar-format {
         gap: 2px;
         padding: 0 8px;
+    }
+
+    /* The top row wraps onto more lines so every control (Export, the template, size and format
+       selectors) is on screen. It cannot scroll sideways: its menus are positioned inside it and
+       a scrolling row would clip them. The row is as tall as its content, so the panes take what
+       is left of the window instead of a fixed height. */
+    body {
+        display: flex;
+        flex-direction: column;
+    }
+
+    header,
+    #footer {
+        flex-shrink: 0;
+    }
+
+    #toolbar-nav {
+        height: auto;
+        flex-wrap: wrap;
+        gap: 4px 6px;
+        padding: 6px 8px;
+    }
+
+    #toolbar-nav .toolbar-group {
+        flex-wrap: wrap;
+        flex-shrink: 1;
+        gap: 4px 2px;
+    }
+
+    #toolbar-nav .toolbar-sep,
+    #toolbar-nav .toolbar-spacer {
+        display: none;
+    }
+
+    #toolbar-nav select {
+        max-width: 140px;
+    }
+
+    /* A menu opens across the row, under it: anchored to its own button it would run off the right edge. */
+    #toolbar-nav .menu {
+        position: static;
+    }
+
+    #toolbar-nav .menu-list {
+        left: 8px;
+        right: 8px;
+        min-width: 0;
+    }
+
+    #main {
+        height: auto;
+        flex: 1 1 0;
+        min-height: 0;
     }
 
     .btn-heading {
