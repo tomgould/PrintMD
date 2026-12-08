@@ -62,7 +62,7 @@
     }
 
     /** A doc manager on a memory store, a folder sync with manual timers, and what they report. */
-    async function setup({dir, picker = true, checkOpenDoc} = {}) {
+    async function setup({dir, picker = true, checkOpenDoc, onChanged, onProgress} = {}) {
         localStorage.removeItem('printmd-folder-hidden');
         localStorage.removeItem('printmd-folders');
         const mem = store.createMemoryStore();
@@ -80,7 +80,7 @@
             checkOpenDoc: checkOpenDoc || (async () => { openChecks.push(manager.currentId); }),
             notify: (m, kind) => notes.push([m, kind || 'info']),
             showDirectoryPicker: picker ? async () => dir : null,
-            timers,
+            timers, onChanged, onProgress,
         });
         return {mem, io, manager, sync, notes, opened, openChecks, timers};
     }
@@ -138,6 +138,74 @@
         assert(JSON.stringify(titlesIn(t.sync)) === JSON.stringify(['book:b.markdown,one.md,three.md']), JSON.stringify(titlesIn(t.sync)));
         const again = await t.sync.checkAll();
         assert(again === 'done' && t.sync.list()[0].docs.length === 3, 'a second poll changes nothing');
+    });
+
+    h.test('a poll with nothing changed on disk reads and writes nothing and redraws nothing', async () => {
+        const dir = sampleDir();
+        let changes = 0;
+        const t = await setup({dir, onChanged: () => { changes++; }});
+        await t.sync.openFolder();
+        const before = new Map((await t.mem.listRecent(Infinity)).map((d) => [d.id, d.updatedAt]));
+        let updates = 0;
+        const update = t.manager.updateDiskDoc;
+        t.manager.updateDiskDoc = (...a) => { updates++; return update(...a); };
+        changes = 0;
+        await new Promise((r) => setTimeout(r, 5));   // a rewrite would get a later updatedAt
+        for (let i = 0; i < 3; i++) assert(await t.sync.checkAll() === 'done', 'poll ' + i);
+        assert(updates === 0, updates + ' docs rewritten by idle polls');
+        assert(changes === 0, 'onChanged called ' + changes + ' times');
+        for (const d of await t.mem.listRecent(Infinity)) {
+            assert(d.updatedAt === before.get(d.id), d.folderPath + ' updatedAt moved');
+        }
+    });
+
+    h.test('opening a big folder reports progress and stores the files in batches, in order', async () => {
+        const files = {};
+        const n = fs.BATCH * 2 + 7;
+        for (let i = 0; i < n; i++) {
+            const name = 'f' + String(i).padStart(3, '0') + '.md';
+            files[name] = fakeFile(name, '# F' + i);
+        }
+        const dir = fakeDir('big', files);
+        const progress = [];
+        const t = await setup({dir, onProgress: (p) => progress.push(p)});
+        const batches = [];
+        const put = t.mem.upsertDocs;
+        t.mem.upsertDocs = (docs) => { batches.push(docs.length); return put(docs); };
+        assert(await t.sync.openFolder() === 'opened', 'opened');
+        assert(JSON.stringify(batches) === JSON.stringify([fs.BATCH, fs.BATCH, 7]), 'batches ' + JSON.stringify(batches));
+        const listed = t.sync.list()[0].docs.map((d) => d.folderPath);
+        assert(listed.length === n && listed[0] === 'f000.md' && listed[n - 1] === 'f' + (n - 1) + '.md', 'all listed in order');
+        for (const d of t.sync.list()[0].docs) {
+            assert((await t.mem.getDoc(d.id)).snapshot === '# F' + Number(d.folderPath.slice(1, 4)), d.folderPath + ' text');
+        }
+        const phases = progress.map((p) => p.phase + ':' + p.done + '/' + p.total);
+        assert(phases[0] === 'scanning:0/0', 'first report is at once: ' + phases[0]);
+        assert(phases.includes(`reading:${fs.BATCH}/${n}`) && phases.includes(`reading:${n}/${n}`), JSON.stringify(phases));
+        assert(phases[phases.length - 1].startsWith('done'), 'ends with done: ' + phases[phases.length - 1]);
+        assert(progress.every((p) => p.folderName === 'big'), 'named');
+    });
+
+    h.test('a poll while a folder is still being stored does not add its files twice', async () => {
+        const watched = sampleDir();
+        const t = await setup({dir: watched});
+        await t.sync.openFolder();
+        const files = {};
+        for (let i = 0; i < fs.BATCH + 5; i++) files['n' + i + '.md'] = fakeFile('n' + i + '.md', '# N' + i);
+        const second = fakeDir('second', files);
+        const add = t.manager.addDiskDocs;
+        let polled = null;
+        t.manager.addDiskDocs = async (items) => {
+            const r = await add(items);
+            if (!polled) polled = await t.sync.checkAll();   // the timer's poll between two batches
+            return r;
+        };
+        assert(await t.sync.openHandle(second) === 'opened', 'opened');
+        assert(polled === 'done', 'the poll ran: ' + polled);
+        const docs = t.sync.list().find((f) => f.name === 'second').docs;
+        assert(docs.length === fs.BATCH + 5, docs.length + ' listed');
+        const stored = (await t.mem.listRecent(Infinity)).filter((d) => d.folderName === 'second');
+        assert(stored.length === fs.BATCH + 5, stored.length + ' stored');
     });
 
     h.test('a stored copy with unsaved edits is never overwritten or closed by the folder', async () => {

@@ -14,6 +14,7 @@
  *
  * API (createMemoryStore() returns the same methods, plus isMemory: true):
  *   upsertDoc(doc)                  save; fills id, updatedAt and titleKey
+ *   upsertDocs(docs)                save several in one transaction; the records, in order
  *   getDoc(id)                      one doc or undefined
  *   deleteDoc(id)
  *   listRecent(limit = 25, {before})  docs, newest first; `before` is a cursor
@@ -463,6 +464,21 @@ export function upsertDoc(doc) {
     });
 }
 
+/**
+ * Save several docs in one transaction: one commit instead of one per doc, so a
+ * folder of hundreds of files is stored in a fraction of the time. Resolves with
+ * the records, in the order given, once the transaction commits; nothing is
+ * saved if any put fails.
+ */
+export function upsertDocs(docs) {
+    const records = [...(docs || [])].map(toRecord);
+    if (!records.length) return Promise.resolve([]);
+    return runTx('readwrite', (store) => {
+        for (const record of records) store.put(record);
+        return records;
+    });
+}
+
 /** Fetch a single doc by id, or undefined if not found. */
 export function getDoc(id) {
     return runTx('readonly', (store) => {
@@ -612,6 +628,11 @@ export function createMemoryStore() {
             const record = toRecord(doc);
             docs.set(record.id, {...record});
             return record;
+        },
+        async upsertDocs(list) {
+            const records = [...(list || [])].map(toRecord);
+            for (const record of records) docs.set(record.id, {...record});
+            return records;
         },
         async getDoc(id) {
             const doc = docs.get(id);

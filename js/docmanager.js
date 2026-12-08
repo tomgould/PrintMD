@@ -415,22 +415,23 @@ export function createDocManager(io, store = defaultStore) {
      * or a file added to a watched folder). Each item: {handle, text, lastModified,
      * fileName, extra}; `extra` holds the folder fields (folderId, folderName,
      * folderPath, folderHandle). Resolves with the stored records, in order.
+     * They are written in one transaction when the store can (upsertDocs).
      */
     function addDiskDocs(items) {
         if (disposed) return Promise.resolve([]);
         const templateId = io.getTemplateId();
         const exportOpts = exportOptsForNewDoc();
+        const docs = [...(items || [])].map((it) => ({
+            ...(it.extra || {}),
+            title: deriveTitle(it.text), snapshot: it.text,
+            templateId, origin: 'disk', handleRef: it.handle || null, lastModified: it.lastModified,
+            fileName: it.fileName || (it.handle && it.handle.name) || null,
+            diskSyncedHash: hashText(it.text), ...exportOpts,
+        }));
         return enqueueWrite(async () => {
+            if (typeof store.upsertDocs === 'function') return store.upsertDocs(docs);
             const out = [];
-            for (const it of items || []) {
-                out.push(await store.upsertDoc({
-                    ...(it.extra || {}),
-                    title: deriveTitle(it.text), snapshot: it.text,
-                    templateId, origin: 'disk', handleRef: it.handle || null, lastModified: it.lastModified,
-                    fileName: it.fileName || (it.handle && it.handle.name) || null,
-                    diskSyncedHash: hashText(it.text), ...exportOpts,
-                }));
-            }
+            for (const d of docs) out.push(await store.upsertDoc(d));
             return out;
         });
     }

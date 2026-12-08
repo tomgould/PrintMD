@@ -217,6 +217,11 @@
             <button class="btn-mini" id="folder-notice-action" type="button"></button>
             <button aria-label="Dismiss" class="btn-mini folder-notice-close" id="folder-notice-close" title="Dismiss" type="button">x</button>
         </div>
+        <!-- While a folder opens: the files found, then read and stored (js/folder-sync.js onProgress) -->
+        <div class="folder-progress" id="folder-progress" hidden>
+            <span class="folder-progress-text" id="folder-progress-text"></span>
+            <progress aria-label="Opening folder" id="folder-progress-bar" max="1" value="0"></progress>
+        </div>
         <label class="visually-hidden" for="doc-filter">Search documents by title</label>
         <input id="doc-filter" class="doc-filter" type="text" placeholder="Search titles...  (Esc to clear)" autocomplete="off" spellcheck="false">
         <ul aria-label="Recent files" id="doc-list"></ul>

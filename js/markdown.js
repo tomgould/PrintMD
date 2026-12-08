@@ -110,6 +110,7 @@ export const APP_ELEMENT_IDS = Object.freeze([
     'drive-modal-close', 'drive-modal-panel', 'drive-modal-title', 'drive-tab-bar', 'drive-tab-picker', 'drive-tab-settings',
     'drive-tab-url', 'drive-url-input', 'editor', 'editor-pane', 'epub-input', 'export-format', 'export-orientation',
     'export-paper-size', 'file-input', 'folder-notice', 'folder-notice-action', 'folder-notice-close',
+    'folder-progress', 'folder-progress-bar', 'folder-progress-text',
     'folder-notice-text', 'folders-forget-defaults', 'folders-load-file', 'folders-menu', 'folders-save-defaults',
     'folders-save-file', 'footer', 'html-input', 'image-input', 'import-confirm-modal',
     'import-confirm-modal-message', 'import-confirm-modal-title', 'main', 'menu-import-list',

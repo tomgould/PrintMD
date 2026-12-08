@@ -748,6 +748,7 @@ const folderSync = createFolderSync({
         showToast(message, kind === 'error' ? 4000 : 1800, {alert: kind === 'error'});
         if (kind === 'error') setStatus(message, {timeoutMs: 6000});
     },
+    onProgress: (p) => showFolderProgress(p),
     onChanged: () => {
         // A removed file may have closed the open doc: show the one loaded in its place.
         if (docManager.currentId !== shownDocId) {
@@ -759,6 +760,30 @@ const folderSync = createFolderSync({
         updateFolderNotice();
     },
 });
+
+/** Folders being opened now: name -> {phase, done, total}. Shown in the sidebar until each is listed. */
+const folderProgress = new Map();
+
+/** One line per folder being opened: the files found while it is walked, then read and stored, with a bar. */
+function showFolderProgress({folderName, phase, done, total}) {
+    const box = byId('folder-progress');
+    if (!box) return;
+    if (phase === 'done') folderProgress.delete(folderName);
+    else {
+        if (!folderProgress.has(folderName)) announce('Opening folder ' + folderName);
+        folderProgress.set(folderName, {phase, done, total});
+    }
+    if (!folderProgress.size) { box.hidden = true; return; }
+    const [name, p] = [...folderProgress].pop();
+    const more = folderProgress.size > 1 ? ` (and ${folderProgress.size - 1} more)` : '';
+    byId('folder-progress-text').textContent = p.phase === 'scanning'
+        ? `Opening ${name}${more}: ${p.done} Markdown ${p.done === 1 ? 'file' : 'files'} found...`
+        : `Opening ${name}${more}: ${p.done} of ${p.total} files read...`;
+    const bar = byId('folder-progress-bar');
+    if (p.phase === 'scanning') bar.removeAttribute('value');   // no total yet: an indeterminate bar
+    else { bar.max = Math.max(1, p.total); bar.value = p.done; }
+    box.hidden = false;
+}
 
 function openFolder() { return folderSync.openFolder(); }
 

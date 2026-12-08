@@ -75,6 +75,7 @@
             assert(doc.querySelector('.folder-group[data-folder-id] .folder-name').textContent === name, 'section named after the folder');
             assert(doc.querySelector('.folder-group[data-folder-id] .folder-toggle').getAttribute('aria-expanded') === 'false', 'the folder opens closed');
             await waitFor(() => editorText() === '# A', 'a.md open');
+            await waitFor(() => doc.getElementById('folder-progress').hidden, 'the progress line hidden once the folder is listed');
 
             // An edit to a file that is not open updates its stored copy.
             await sleep(20);

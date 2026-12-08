@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Open folder benchmark</title>
+    <style>
+        body { font-family: system-ui, sans-serif; margin: 24px; }
+        pre { font-size: 0.85rem; }
+        iframe { width: 1400px; height: 900px; border: 0; }
+    </style>
+</head>
+<body>
+<h1>Open folder benchmark: a large nested folder in the origin private file system, opened in the app</h1>
+<p>Not part of the test run. Query: <code>?files=500&amp;dirs=6&amp;depth=4&amp;other=3&amp;kb=4&amp;runs=1</code>.
+    Driven by <code>node tests/bench-folder-open.mjs</code>, or open it served over http.</p>
+<p id="summary">Running…</p>
+<pre id="result"></pre>
+<iframe id="app" title="app under test"></iframe>
+<script type="module">
+    import * as store from '../js/store.js';
+    import {resetStorage} from './lib/harness.js';
+
+    const q = new URLSearchParams(location.search);
+    const num = (k, d) => (q.has(k) ? Number(q.get(k)) : d);
+    const FILES = num('files', 500);       // Markdown files in the tree
+    const DIRS = num('dirs', 6);           // subfolders per folder
+    const DEPTH = num('depth', 4);         // levels of subfolders
+    const OTHER = num('other', 3);         // non-Markdown files per folder (images, notes)
+    const KB = num('kb', 4);               // size of each Markdown file
+    const RUNS = num('runs', 1);
+
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    const frame = document.getElementById('app');
+    const out = document.getElementById('result');
+    const logs = [];
+    const log = (s) => { logs.push(s); out.textContent += s + '\n'; };
+    let win, doc;
+
+    async function waitFor(fn, what, ms = 120000) {
+        const end = performance.now() + ms;
+        while (performance.now() < end) {
+            try { if (await fn()) return; } catch (_e) { /* not ready */ }
+            await sleep(5);
+        }
+        throw new Error('timed out waiting for ' + what);
+    }
+
+    async function boot() {
+        const loaded = new Promise(res => frame.addEventListener('load', res, {once: true}));
+        frame.src = '../index.html';
+        await loaded;
+        win = frame.contentWindow;
+        doc = frame.contentDocument;
+        await waitFor(() => win.__bd && win.__bd.docManager.currentId != null && !doc.getElementById('editor').readOnly, 'app boot');
+        await win.__bd.whenLoaded();
+    }
+
+    async function write(dir, name, text) {
+        const fh = await dir.getFileHandle(name, {create: true});
+        const w = await fh.createWritable();
+        await w.write(text);
+        await w.close();
+    }
+
+    const body = (i) => `# Document ${i}\n\n` + ('Some text for a paragraph, with **bold** and a [link](https://example.com). ').repeat(Math.max(1, Math.round(KB * 1024 / 80))) + '\n';
+
+    /** A tree of DIRS^level folders down to DEPTH, FILES Markdown files spread over them, OTHER other files each. */
+    async function buildTree(root) {
+        const folders = [{handle: root, level: 0}];
+        for (let i = 0; i < folders.length; i++) {
+            const f = folders[i];
+            if (f.level >= DEPTH) continue;
+            for (let d = 0; d < DIRS && folders.length < 400; d++) {
+                folders.push({handle: await f.handle.getDirectoryHandle('dir-' + f.level + '-' + d, {create: true}), level: f.level + 1});
+            }
+        }
+        for (const f of folders) for (let o = 0; o < OTHER; o++) await write(f.handle, 'image-' + o + '.png', 'x'.repeat(2048));
+        for (let i = 0; i < FILES; i++) await write(folders[i % folders.length].handle, 'note-' + i + '.md', body(i));
+        return folders.length;
+    }
+
+    /** The longest gap between 4 ms timer ticks in the app's window while `fn` runs: how long the UI could not respond. */
+    async function withLag(fn) {
+        let last = win.performance.now();
+        let worst = 0;
+        let gaps50 = 0;
+        const t = win.setInterval(() => {
+            const now = win.performance.now();
+            const gap = now - last;
+            if (gap > worst) worst = gap;
+            if (gap > 50) gaps50 += gap;
+            last = now;
+        }, 4);
+        try {
+            const r = await fn();
+            return {r, worstGapMs: Math.round(worst), blockedOver50Ms: Math.round(gaps50)};
+        } finally {
+            win.clearInterval(t);
+        }
+    }
+
+    /** The file count on the heading of the folder section named `name` (0 while it is not listed). */
+    const groupCount = (name) => {
+        for (const g of doc.querySelectorAll('.folder-group[data-folder-id]')) {
+            if (g.querySelector('.folder-name').textContent !== name) continue;
+            const c = g.querySelector('.folder-head .folder-count');
+            return c ? Number(c.textContent) : 0;
+        }
+        return 0;
+    };
+    const ms = (a, b) => (a == null || b == null ? null : Math.round(b - a));
+
+    /** Click Open folder with the picker answering `dir`; time to the first sign of it, to every file listed, and to `opened()`. */
+    async function openTimed(dir, opened) {
+        const marks = {};
+        const dm = win.__bd.docManager;
+        const add = dm.addDiskDocs;
+        dm.addDiskDocs = async (items) => {
+            marks.storeStart ??= win.performance.now();
+            try { return await add(items); } finally { marks.storeEnd = win.performance.now(); }
+        };
+        let firstFeedback = null;
+        const seen = () => doc.querySelector('.folder-progress') || groupCount(dir.name) > 0;
+        const observer = new win.MutationObserver(() => { if (firstFeedback == null && seen()) firstFeedback = win.performance.now(); });
+        observer.observe(doc.getElementById('sidebar'), {subtree: true, childList: true, characterData: true, attributes: true});
+        win.showDirectoryPicker = async () => dir;
+        const t0 = win.performance.now();
+        const lag = await withLag(async () => {
+            doc.getElementById('sidebar-open-folder').click();
+            await waitFor(() => groupCount(dir.name) >= Math.min(FILES, 500), 'every file listed');
+            marks.listed = win.performance.now();
+            if (opened) { await waitFor(opened, 'first file open'); marks.opened = win.performance.now(); }
+        });
+        observer.disconnect();
+        dm.addDiskDocs = add;
+        return {
+            firstFeedbackMs: ms(t0, firstFeedback), readMs: ms(t0, marks.storeStart), storeMs: ms(marks.storeStart, marks.storeEnd),
+            listedMs: ms(t0, marks.listed), firstOpenMs: ms(t0, marks.opened),
+            worstGapMs: lag.worstGapMs, blockedOver50Ms: lag.blockedOver50Ms,
+        };
+    }
+
+    /** Three polls in a row with nothing changed on disk: time, docs rewritten, sidebar redraws. */
+    async function idlePolls() {
+        const fs = win.__bd.folderSync;
+        fs.stop();   // the app's own timer would race the polls measured here
+        const dm = win.__bd.docManager;
+        const upd = dm.updateDiskDoc;
+        const out = [];
+        for (let i = 0; i < 3; i++) {
+            let updates = 0;
+            let redraws = 0;
+            dm.updateDiskDoc = (...a) => { updates++; return upd(...a); };
+            const observer = new win.MutationObserver(() => { redraws++; });
+            observer.observe(doc.getElementById('doc-list'), {childList: true});
+            const lag = await withLag(async () => {
+                const p0 = win.performance.now();
+                await fs.checkAll();
+                return win.performance.now() - p0;
+            });
+            await sleep(50);
+            observer.disconnect();
+            dm.updateDiskDoc = upd;
+            out.push({pollMs: Math.round(lag.r), rewritten: updates, sidebarRedraws: redraws, worstGapMs: lag.worstGapMs});
+        }
+        fs.start();
+        return out;
+    }
+
+    async function oneRun(dirA, dirB, run) {
+        await resetStorage(store);
+        for (const k of ['printmd-folders', 'printmd-folder-hidden', 'printmd-folder-collapsed']) localStorage.removeItem(k);
+        await boot();
+        const openA = await openTimed(dirA, () => /^# Document 0\b/.test(doc.getElementById('editor').value));
+        const polls = await idlePolls();
+        // Switching to another file of the folder: the editor's own open cost, for comparison.
+        const other = (await store.listRecent(Infinity)).find((d) => d.folderPath && d.id !== win.__bd.docManager.currentId);
+        const sw = await withLag(async () => {
+            const o0 = win.performance.now();
+            await win.__bd.openDocument(other.id);
+            return win.performance.now() - o0;
+        });
+        const render = await withLag(async () => {
+            const r0 = win.performance.now();
+            await win.__bd.renderSidebar();
+            return win.performance.now() - r0;
+        });
+        // A second folder opened while the first is watched (default folders come back at every start).
+        await sleep(2500);   // let the app's own poll run once
+        const openB = await openTimed(dirB, null);
+        return {run, openA, polls, switchFileMs: Math.round(sw.r), switchWorstGapMs: sw.worstGapMs, sidebarRenderMs: Math.round(render.r), openBWhileAWatched: openB};
+    }
+
+    (async () => {
+        const root = await navigator.storage.getDirectory();
+        const stamp = Date.now();
+        const names = ['printmd-bench-a-' + stamp, 'printmd-bench-b-' + stamp];
+        const results = [];
+        try {
+            const b0 = performance.now();
+            const dirA = await root.getDirectoryHandle(names[0], {create: true});
+            const dirB = await root.getDirectoryHandle(names[1], {create: true});
+            const nFolders = await buildTree(dirA);
+            await buildTree(dirB);
+            log(`two trees, each ${FILES} Markdown files of ${KB} KB in ${nFolders} folders with ${OTHER} other files each, built in ${Math.round(performance.now() - b0)} ms`);
+            for (let i = 1; i <= RUNS; i++) results.push(await oneRun(dirA, dirB, i));
+            window.__detail = {files: FILES, folders: nFolders, results, logs};
+            document.title = 'BENCH_PASS';
+            document.getElementById('summary').textContent = 'done';
+            log(JSON.stringify(results, null, 1));
+        } catch (e) {
+            log('error: ' + (e && e.stack || e));
+            window.__detail = {error: String(e && e.message || e), results, logs};
+            document.title = 'BENCH_FAIL';
+        } finally {
+            for (const n of names) {
+                try { await root.removeEntry(n, {recursive: true}); } catch (_e) { /* left for the next run */ }
+            }
+        }
+    })();
+</script>
+</body>
+</html>

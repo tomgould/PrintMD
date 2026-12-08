@@ -181,6 +181,7 @@ fonts from the app itself); `js/fonts.js` lists what is there.
 ```bash
 node tests/run-all.mjs            # everything: unit tests, browser tests, PDF checks
 node tests/run-all.mjs unit       # the fast unit tests only
+node tests/bench-folder-open.mjs  # times Open folder on a large nested folder (a measurement, not a test)
 ```
 
 The browser tests need Chrome. The PDF checks use `pdfinfo`, `pdftotext` and `pdffonts` from poppler if they are on

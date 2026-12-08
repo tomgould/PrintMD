@@ -15,6 +15,9 @@
  *    is stored: the store keeps its schema.
  *  - A poll compares each file's lastModified with the last one seen and reads
  *    the text of changed files only. One poll runs at a time.
+ *  - Opening a folder reports its progress (onProgress) from the click on: the
+ *    files found while the folder is walked, then the files read and stored.
+ *    Files are read BATCH at a time, and each batch is stored in one write.
  *  - The open doc is left to js/disk-sync.js, which already watches it and asks
  *    when it has unsaved edits. A doc that is not open is updated only when it
  *    has no unsaved edits; otherwise it is left alone and the open-time check asks.
@@ -41,6 +44,8 @@ const HIDDEN_KEY = 'printmd-folder-hidden';
 /** Set once a folder has been opened, so a startup without folders never reads every stored doc. */
 export const FOLDERS_KEY = 'printmd-folders';
 const SKIP_DIRS = new Set(['node_modules']);
+/** Files read at once and stored in one write while a folder opens. */
+export const BATCH = 50;
 
 /** True for the file names a folder open reads. */
 export function isMarkdownName(name) {
@@ -75,15 +80,29 @@ export function comparePaths(a, b) {
     return la < lb ? -1 : la > lb ? 1 : 0;
 }
 
+/** path -> lastModified, from a scan's path -> {handle, lastModified, file}: what diffFolder compares. */
+export function lastModifiedOf(scanned) {
+    return new Map([...scanned].map(([path, s]) => [path, s.lastModified]));
+}
+
 /**
- * Every Markdown file in a directory handle, as path -> {handle, lastModified}.
+ * Every Markdown file in a directory handle, as path -> {handle, lastModified, file}.
  * Paths use "/" and are relative to the folder. The map's `truncated` is true when
- * the file or depth limit left something out.
+ * the file or depth limit left something out. `onFound(count)` is called as
+ * files are found, at most every 100 ms.
  */
-export async function scanDirectory(dir, {maxDepth = MAX_DEPTH, maxFiles = MAX_FILES} = {}) {
+export async function scanDirectory(dir, {maxDepth = MAX_DEPTH, maxFiles = MAX_FILES, onFound = null} = {}) {
     const out = new Map();
     out.truncated = false;
+    let told = 0;
+    // Each file's place in `out` is taken in walk order, so the limit keeps the same
+    // files as reading them one at a time would; their getFile() calls run together.
+    const pending = [];
     async function walk(handle, prefix, depth) {
+        if (onFound) {
+            const now = Date.now();
+            if (now - told >= 100) { told = now; onFound(out.size); }
+        }
         for await (const entry of handle.values()) {
             if (out.size >= maxFiles) { out.truncated = true; return; }
             const name = entry.name;
@@ -92,12 +111,23 @@ export async function scanDirectory(dir, {maxDepth = MAX_DEPTH, maxFiles = MAX_F
                 if (depth < maxDepth) await walk(entry, prefix + name + '/', depth + 1);
                 else out.truncated = true;
             } else if (entry.kind === 'file' && isMarkdownName(name)) {
-                const file = await entry.getFile();
-                out.set(prefix + name, {handle: entry, lastModified: file.lastModified, file});
+                const rec = {handle: entry, lastModified: 0, file: null};
+                out.set(prefix + name, rec);
+                pending.push(entry.getFile().then((file) => { rec.file = file; rec.lastModified = file.lastModified; }));
             }
         }
     }
-    await walk(dir, '', 0);
+    let failed = null;
+    try {
+        await walk(dir, '', 0);
+    } catch (e) {
+        failed = e;
+    }
+    // Every getFile() settles before this returns or throws: none is left to reject unheard.
+    const settled = await Promise.allSettled(pending);
+    if (failed) throw failed;
+    const rejected = settled.find((r) => r.status === 'rejected');
+    if (rejected) throw rejected.reason;
     return out;
 }
 
@@ -148,6 +178,7 @@ export function createFolderSync(opts) {
         ? opts.showDirectoryPicker
         : (win.showDirectoryPicker ? win.showDirectoryPicker.bind(win) : null));
     const intervalMs = opts.intervalMs || 2000;
+    const onProgress = opts.onProgress || (() => {});
     const timers = opts.timers || {setInterval: (f, ms) => setInterval(f, ms), clearInterval: (t) => clearInterval(t)};
 
     /** folderId -> {id, name, handle, status, files: Map<path, {id, lastModified, title, fileName, updatedAt}>} */
@@ -224,20 +255,29 @@ export function createFolderSync(opts) {
         timer = timers.setInterval(() => { checkAll(); }, intervalMs);
     }
 
-    /** Store the files a scan found that are not listed yet; returns the new records. */
-    async function addFiles(f, paths, scanned) {
-        const items = [];
-        for (const path of paths) {
-            const s = scanned.get(path);
-            const text = await (s.file || await s.handle.getFile()).text();
-            items.push({
-                handle: s.handle, text, lastModified: s.lastModified, fileName: s.handle.name,
-                extra: {folderId: f.id, folderName: f.name, folderPath: path, folderHandle: f.handle},
-            });
+    /**
+     * Store the files a scan found that are not listed yet; returns the new records.
+     * BATCH files are read at once and stored in one write; `progress(done)` is
+     * called after each batch.
+     */
+    async function addFiles(f, paths, scanned, progress = () => {}) {
+        const docs = [];
+        for (let i = 0; i < paths.length; i += BATCH) {
+            const batch = paths.slice(i, i + BATCH);
+            const items = await Promise.all(batch.map(async (path) => {
+                const s = scanned.get(path);
+                const text = await (s.file || await s.handle.getFile()).text();
+                return {
+                    handle: s.handle, text, lastModified: s.lastModified, fileName: s.handle.name,
+                    extra: {folderId: f.id, folderName: f.name, folderPath: path, folderHandle: f.handle},
+                };
+            }));
+            const stored = await getDocManager().addDiskDocs(items);
+            stored.forEach((d, j) => f.files.set(batch[j], fileEntry(d)));
+            docs.push(...stored);
+            if (stored.length) safeSet(FOLDERS_KEY, '1');
+            progress(docs.length);
         }
-        const docs = await getDocManager().addDiskDocs(items);
-        docs.forEach((d, i) => f.files.set(paths[i], fileEntry(d)));
-        if (docs.length) safeSet(FOLDERS_KEY, '1');
         return docs;
     }
 
@@ -260,7 +300,7 @@ export function createFolderSync(opts) {
         const hidden = hiddenPaths(f.id);
         for (const path of hidden) scanned.delete(path);
         const known = new Map([...f.files].map(([p, e]) => [p, e.lastModified]));
-        const diff = diffFolder(known, scanned);
+        const diff = diffFolder(known, lastModifiedOf(scanned));
         const dm = getDocManager();
 
         if (diff.added.length) counts.added = (await addFiles(f, diff.added, scanned)).length;
@@ -366,18 +406,29 @@ export function createFolderSync(opts) {
                 if (!quiet) notify('Folder ' + existing.name + ' is up to date');
                 return 'refreshed';
             }
-            const scanned = await scanDirectory(handle);
-            if (!scanned.size) {
-                if (!quiet) notify('No Markdown files in ' + handle.name);
-                return 'empty';
+            const name = handle.name;
+            const report = (phase, done, total) => onProgress({folderName: name, phase, done, total});
+            let scanned, f, docs;
+            try {
+                report('scanning', 0, 0);
+                scanned = await scanDirectory(handle, {onFound: (n) => report('scanning', n, 0)});
+                if (!scanned.size) {
+                    if (!quiet) notify('No Markdown files in ' + name);
+                    return 'empty';
+                }
+                // 'opening' until every file is stored: a poll skips it, so it cannot add them twice.
+                f = {id: newFolderId(), name, handle, status: 'opening', files: new Map()};
+                folders.set(f.id, f);
+                safeSet(FOLDERS_KEY, '1');
+                const paths = [...scanned.keys()].sort(comparePaths);
+                report('reading', 0, paths.length);
+                docs = await addFiles(f, paths, scanned, (done) => report('reading', done, paths.length));
+            } finally {
+                if (f && f.status === 'opening') f.status = 'ok';   // after a failure too: the next poll adds the rest
+                report('done', 0, 0);
             }
-            const f = {id: newFolderId(), name: handle.name, handle, status: 'ok', files: new Map()};
-            folders.set(f.id, f);
-            safeSet(FOLDERS_KEY, '1');
-            const paths = [...scanned.keys()].sort(comparePaths);
-            const docs = await addFiles(f, paths, scanned);
+            onChanged();   // listed first, then the first file opens
             if (docs.length && openFirst) await openDoc(docs[0].id);
-            onChanged();
             start();
             const n = docs.length;
             if (!quiet) notify('Opened ' + n + (n === 1 ? ' file' : ' files') + ' from ' + f.name + ', watching for changes');

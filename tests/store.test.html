@@ -51,6 +51,37 @@
         localStorage.removeItem('printmd-state');
     });
 
+    h.test('upsertDocs stores several docs in one transaction, in order, and none when it aborts', async () => {
+        for (const target of [store, store.createMemoryStore()]) {
+            const kind = target.isMemory ? 'memory' : 'IndexedDB';
+            if (!target.isMemory) await resetStorage(store);
+            const docs = await target.upsertDocs([1, 2, 3].map((i) => ({title: 'D' + i, snapshot: '# D' + i, origin: 'disk'})));
+            assert(docs.map((d) => d.title).join() === 'D1,D2,D3' && docs.every((d) => d.id && d.titleKey), kind + ': records in order');
+            for (const d of docs) assert((await target.getDoc(d.id)).snapshot === '# ' + d.title, kind + ': ' + d.title + ' stored');
+            assert((await target.upsertDocs([])).length === 0, kind + ': an empty list');
+        }
+        await resetStorage(store);
+        await store.openDB();
+        const proto = IDBObjectStore.prototype;
+        const originalPut = proto.put;
+        let puts = 0;
+        proto.put = function (...args) {
+            const request = originalPut.apply(this, args);
+            if (++puts === 2) request.addEventListener('success', () => { try { this.transaction.abort(); } catch (_e) { /* done */ } });
+            return request;
+        };
+        let rejected = false;
+        try {
+            await store.upsertDocs([{title: 'x'}, {title: 'y'}, {title: 'z'}]);
+        } catch (_e) {
+            rejected = true;
+        } finally {
+            proto.put = originalPut;
+        }
+        assert(rejected, 'upsertDocs resolved although its transaction was rolled back');
+        assert((await store.listRecent()).length === 0, 'part of a rolled-back batch is visible');
+    });
+
     // -- Scenario: transaction abort ------------------------------------------
     h.test('a write whose transaction aborts after the request succeeded is rejected, not reported as saved', async () => {
         await resetStorage(store);
