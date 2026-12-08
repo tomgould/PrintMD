@@ -69,13 +69,24 @@
             await write(dir, 'b.md', '# B');
             await boot();
             win.showDirectoryPicker = async () => dir;
+            // The progress line shows while the folder opens: recorded as it changes.
+            const progressSeen = [];
+            const box = doc.getElementById('folder-progress');
+            const text = () => box.textContent.replace(/\s+/g, ' ').trim();
+            // A record whose old `hidden` was null was shown until then, even if it is hidden again by now.
+            const watch = new win.MutationObserver((records) => {
+                if (!box.hidden || records.some((r) => r.target === box && r.attributeName === 'hidden' && r.oldValue === null)) progressSeen.push(text());
+            });
+            watch.observe(box, {attributes: true, attributeOldValue: true, childList: true, subtree: true, characterData: true});
             doc.getElementById('sidebar-open-folder').click();
             await waitFor(() => rows().length === 2, 'two files listed');
             assert(JSON.stringify(rows()) === '["a.md","b.md"]', JSON.stringify(rows()));
             assert(doc.querySelector('.folder-group[data-folder-id] .folder-name').textContent === name, 'section named after the folder');
             assert(doc.querySelector('.folder-group[data-folder-id] .folder-toggle').getAttribute('aria-expanded') === 'false', 'the folder opens closed');
             await waitFor(() => editorText() === '# A', 'a.md open');
-            await waitFor(() => doc.getElementById('folder-progress').hidden, 'the progress line hidden once the folder is listed');
+            await waitFor(() => box.hidden, 'the progress line hidden once the folder is listed');
+            watch.disconnect();
+            assert(progressSeen.some((t) => t.startsWith('Opening ' + name)), 'the progress line showed: ' + JSON.stringify(progressSeen));
 
             // An edit to a file that is not open updates its stored copy.
             await sleep(20);

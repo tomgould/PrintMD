@@ -99,11 +99,11 @@ export async function scanDirectory(dir, {maxDepth = MAX_DEPTH, maxFiles = MAX_F
     // files as reading them one at a time would; their getFile() calls run together.
     const pending = [];
     async function walk(handle, prefix, depth) {
-        if (onFound) {
-            const now = Date.now();
-            if (now - told >= 100) { told = now; onFound(out.size); }
-        }
         for await (const entry of handle.values()) {
+            if (onFound) {
+                const now = Date.now();
+                if (now - told >= 100) { told = now; onFound(out.size); }
+            }
             if (out.size >= maxFiles) { out.truncated = true; return; }
             const name = entry.name;
             if (entry.kind === 'directory') {
@@ -427,8 +427,8 @@ export function createFolderSync(opts) {
                 if (f && f.status === 'opening') f.status = 'ok';   // after a failure too: the next poll adds the rest
                 report('done', 0, 0);
             }
-            onChanged();   // listed first, then the first file opens
             if (docs.length && openFirst) await openDoc(docs[0].id);
+            onChanged();
             start();
             const n = docs.length;
             if (!quiet) notify('Opened ' + n + (n === 1 ? ' file' : ' files') + ' from ' + f.name + ', watching for changes');

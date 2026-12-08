@@ -120,7 +120,7 @@
             try { return await add(items); } finally { marks.storeEnd = win.performance.now(); }
         };
         let firstFeedback = null;
-        const seen = () => doc.querySelector('.folder-progress') || groupCount(dir.name) > 0;
+        const seen = () => doc.querySelector('.folder-progress:not([hidden])') || groupCount(dir.name) > 0;
         const observer = new win.MutationObserver(() => { if (firstFeedback == null && seen()) firstFeedback = win.performance.now(); });
         observer.observe(doc.getElementById('sidebar'), {subtree: true, childList: true, characterData: true, attributes: true});
         win.showDirectoryPicker = async () => dir;

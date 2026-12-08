@@ -799,7 +799,7 @@ textarea::placeholder {
 .folder-notice-close[hidden] { display: none; }
 .folder-progress { display: flex; flex-direction: column; gap: 4px; margin: 0 10px 6px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font-size: 11px; color: var(--text-muted); }
 .folder-progress[hidden] { display: none; }
-.folder-progress-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-progress-text { overflow-wrap: anywhere; }
 .folder-progress progress { width: 100%; height: 6px; accent-color: var(--accent); }
 .defaults-list { list-style: none; margin: 0 0 16px; padding: 0; max-height: 50vh; overflow-y: auto; }
 .defaults-row { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
