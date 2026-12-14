@@ -10,11 +10,11 @@ import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {CODE_PALETTES} from '../../templates/_shared/base.js';
-import {startTestApi, render, pdfText, TEMPLATE_IDS, codeThemeOf} from './helpers.mjs';
+import {startTestApi, render, pdfText, OWN_TEMPLATE_IDS, codeThemeOf} from './helpers.mjs';
 
 const FIXTURE = readFileSync(new URL('./fixtures/code-blocks.md', import.meta.url), 'utf8');
 const LABELS = ['PHP', 'JSONC', 'BASH', 'TERRAFORM', 'TEXT', 'JAVASCRIPT'];
-const THEME = Object.fromEntries(TEMPLATE_IDS.map((id) => [id, codeThemeOf(id)]));
+const THEME = Object.fromEntries(OWN_TEMPLATE_IDS.map((id) => [id, codeThemeOf(id)]));
 const LONG_LINE = FIXTURE.match(/^const url = .*$/m)[0];
 const squash = (s) => s.replace(/\s+/g, '');
 

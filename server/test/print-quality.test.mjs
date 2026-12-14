@@ -14,7 +14,7 @@ import {chromium} from 'playwright';
 import {findChrome} from '../src/browser.mjs';
 import {REPO_ROOT} from '../src/paths.mjs';
 import {checkPdf, formatResult} from '../qa/pdf-qa.mjs';
-import {startTestApi, render, CHROME, TEMPLATE_IDS} from './helpers.mjs';
+import {startTestApi, render, CHROME, OWN_TEMPLATE_IDS} from './helpers.mjs';
 import {pngDataUri} from './png.mjs';
 
 const CODE = {
@@ -57,7 +57,7 @@ const LAYOUTS = [
     [{pageSize: 'Letter', orientation: 'portrait', cover: true}, {pageSize: 'A4', orientation: 'landscape', cover: false}],
     [{pageSize: 'A4', orientation: 'portrait', cover: true}, {pageSize: 'Letter', orientation: 'landscape', cover: false}],
 ];
-const PER_TEMPLATE = TEMPLATE_IDS.map((template, i) => LAYOUTS[i % LAYOUTS.length].map((l) => ({template, ...l})));
+const PER_TEMPLATE = OWN_TEMPLATE_IDS.map((template, i) => LAYOUTS[i % LAYOUTS.length].map((l) => ({template, ...l})));
 const ALL_SAMPLES = PER_TEMPLATE.flat();
 
 /**

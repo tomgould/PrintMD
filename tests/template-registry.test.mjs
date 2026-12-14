@@ -9,14 +9,13 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import {
-    CORE_MANIFEST, DEFAULT_TIMEOUTS, parseTemplateManifest, loadTemplateRegistry, setRegistryTimeouts, TemplateRegistryError,
+    CORE_MANIFEST, LOCAL_LAYER, DEFAULT_TIMEOUTS, parseTemplateManifest, loadTemplateRegistry, setRegistryTimeouts, TemplateRegistryError,
     GROUP_MAX, DESCRIPTION_MAX, UNGROUPED_LABEL, pickerGroups,
 } from '../js/template-registry.js';
 import {getTemplates, getTemplateById, getTemplateWarnings} from '../js/templates.js';
 
 const ROOT = new URL('../', import.meta.url);
-// The core manifest names no template layer, so the tests that answer the layer manifest in odd
-// ways are skipped unless one is added.
+// The tests that answer the layer manifest in odd ways need the core manifest to name one.
 const HAS_LAYER = (JSON.parse(readFileSync(new URL(CORE_MANIFEST, ROOT), 'utf8')).layers || []).length > 0;
 const NO_LAYER = HAS_LAYER ? false : 'this edition has no template layer';
 const good = (templates, extra = {}) => JSON.stringify({templates, ...extra});
@@ -154,6 +153,18 @@ test('pickerGroups: alphabetical by name; a flat list without groups; otherwise 
         e('m2', null, 'Same'), e('m1', null, 'Same')];
     assert.deepEqual(pickerGroups(named)[0].entries.map((x) => x.id), ['z', 't2', 't10', 'm1', 'm2', 'a']);
     assert.equal(UNGROUPED_LABEL, 'Other');
+});
+
+test('the local layer is listed after the core templates, so the default stays', async () => {
+    const src = fakeSources({
+        [CORE_MANIFEST]: good([entry('plain')], {layers: [LOCAL_LAYER, 'templates/manifest.one.json']}),
+        [LOCAL_LAYER]: good([entry('mine')]),
+        'templates/manifest.one.json': good([entry('one')]),
+    }, {'templates/plain/template.js': fakeModule('plain'), 'templates/mine/template.js': fakeModule('mine'),
+        'templates/one/template.js': fakeModule('one')});
+    const {templates, warnings} = await loadTemplateRegistry(src);
+    assert.deepEqual(templates.map((t) => t.manifest.id), ['one', 'plain', 'mine']);
+    assert.deepEqual(warnings, []);
 });
 
 test('a missing layer means no templates from it, no warning, and nothing else is read', async () => {
@@ -394,12 +405,13 @@ test('over HTTP: a core manifest that never answers is fatal after the wait, and
 test('the real registry: every manifest entry loads, in manifest order, with matching ids', () => {
     const core = parseTemplateManifest(readFileSync(new URL(CORE_MANIFEST, ROOT), 'utf8'), CORE_MANIFEST, {allowLayers: true});
     const expected = [];
+    const own = [];
     for (const layer of core.layers) {
         let text = null;
         try { text = readFileSync(new URL(layer, ROOT), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-        if (text !== null) expected.push(...parseTemplateManifest(text, layer).templates.map((t) => t.id));
+        if (text !== null) (layer === LOCAL_LAYER ? own : expected).push(...parseTemplateManifest(text, layer).templates.map((t) => t.id));
     }
-    expected.push(...core.templates.map((t) => t.id));
+    expected.push(...core.templates.map((t) => t.id), ...own);
     const list = getTemplates();
     assert.deepEqual(list.map((t) => t.manifest.id), expected);
     assert.deepEqual(getTemplateWarnings(), [], 'the real manifests load without a warning');

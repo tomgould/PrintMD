@@ -11,8 +11,10 @@
  *                                  that is not there (404, or no file on disk)
  *                                  adds nothing, and nothing is logged.
  *
- * Order: each layer's templates in layer order, then the core manifest's own.
- * The first one is the default. An optional "description" string is allowed at
+ * Order: each layer's templates in layer order, then the core manifest's own,
+ * then those of templates/manifest.local.json (LOCAL_LAYER): a set of your own
+ * that stays out of the repository, so it adds templates and leaves the default
+ * alone. The first one is the default. An optional "description" string is allowed at
  * the top level of any manifest; any other unknown key is an error.
  *
  * An entry may also carry a "group" (the heading it is listed under in the
@@ -38,6 +40,8 @@
  */
 
 export const CORE_MANIFEST = 'templates/manifest.core.json';
+/** The layer listed after the core templates: your own, not committed. */
+export const LOCAL_LAYER = 'templates/manifest.local.json';
 export const ID_RE = /^[a-z0-9-]{1,32}$/;
 export const PATH_RE = /^templates\/(?:[a-z0-9_-]{1,64}\/){1,3}template\.js$/;
 export const LAYER_RE = /^templates\/manifest\.[a-z0-9-]{1,32}\.json$/;
@@ -241,6 +245,7 @@ export async function loadTemplateRegistry({base = new URL('../', import.meta.ur
     // Core ids are taken first, so a layer can never replace a core template.
     const taken = new Set(core.templates.map((t) => t.id));
     const entries = [];
+    const own = [];
     layers.forEach(({entries: list, warning}, i) => {
         if (warning) warnings.push(warning);
         for (const t of list) {
@@ -249,10 +254,10 @@ export async function loadTemplateRegistry({base = new URL('../', import.meta.ur
                 continue;
             }
             taken.add(t.id);
-            entries.push(t);
+            (core.layers[i] === LOCAL_LAYER ? own : entries).push(t);
         }
     });
-    entries.push(...core.templates);
+    entries.push(...core.templates, ...own);
 
     const loaded = await Promise.allSettled(entries.map(({id, path}) =>
         within(waits.importMs, path, () => load(resolveInside(base, path))).then((mod) => checkModule(id, path, mod))));

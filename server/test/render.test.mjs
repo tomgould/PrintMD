@@ -10,9 +10,9 @@ import {startStaticServer} from '../../tests/lib/static-server.mjs';
 import {findChrome} from '../src/browser.mjs';
 import {REPO_ROOT} from '../src/paths.mjs';
 import {startTestApi, render, warningsOf, pdfInfo, pdfText, pdfFonts, SHOWCASE, CHROME,
-    TEMPLATE_IDS, DEFAULT_TEMPLATE, DEFAULT_QUERY, bodyFontPrefix} from './helpers.mjs';
+    OWN_TEMPLATE_IDS, DEFAULT_TEMPLATE, DEFAULT_QUERY, bodyFontPrefix} from './helpers.mjs';
 
-const TEMPLATES = TEMPLATE_IDS;
+const TEMPLATES = OWN_TEMPLATE_IDS;
 const BRAND_FONT = Object.fromEntries(TEMPLATES.map((id) => [id, new RegExp(`^${bodyFontPrefix(id)}`)]));
 const HEADINGS = [...SHOWCASE.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
 /** Text for matching: templates letter-space and upper-case some lines, so case and spacing are ignored. */

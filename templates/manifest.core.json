@@ -3,5 +3,6 @@
   "templates": [
     {"id": "unbranded", "path": "templates/unbranded/template.js"},
     {"id": "dealmobile", "path": "templates/dealmobile/template.js", "description": "Magazine article: heavy grotesque headlines over a Caslon text face, one red accent, running head and foot, no logo"}
-  ]
+  ],
+  "layers": ["templates/manifest.local.json"]
 }

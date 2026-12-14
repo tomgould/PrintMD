@@ -3,7 +3,7 @@
  * the test auth bypass, captured log lines, and poppler wrappers.
  */
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync} from 'node:fs';
+import {existsSync, mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:http';
@@ -20,6 +20,11 @@ export const SHOWCASE = readFileSync(join(REPO_ROOT, 'markdown-showcase.md'), 'u
  * never by name, so every template is covered and core tests name none.
  */
 export {DEFAULT_TEMPLATE, TEMPLATE_IDS};
+// Your own templates (templates/manifest.local.json) are not held to this repository's layout expectations.
+const LOCAL_FILE = new URL('../../templates/manifest.local.json', import.meta.url);
+const LOCAL_IDS = existsSync(LOCAL_FILE) ? JSON.parse(readFileSync(LOCAL_FILE, 'utf8')).templates.map((t) => t.id) : [];
+/** The repository's templates: the ids in TEMPLATE_IDS that are not local ones. */
+export const OWN_TEMPLATE_IDS = TEMPLATE_IDS.filter((id) => !LOCAL_IDS.includes(id));
 /** `template=<the default>`, for a query string. */
 export const DEFAULT_QUERY = `template=${DEFAULT_TEMPLATE}`;
 /** Up to n distinct template ids, the default first (fewer when the registry has fewer). */

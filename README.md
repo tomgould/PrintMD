@@ -176,6 +176,10 @@ service's template list. `js/templates.js` documents the contract, and `template
 smallest working example. Fonts must be vendored under `vendor/fonts/` (the strict content security policy only loads
 fonts from the app itself); `js/fonts.js` lists what is there.
 
+Templates of your own that should stay out of the repository go in folders under `templates/`, listed in
+`templates/manifest.local.json` (same shape, no `layers`). They are listed after the built-in ones, so the default does
+not change. Keep them out of Git with `.git/info/exclude`.
+
 ## Tests
 
 ```bash

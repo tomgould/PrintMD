@@ -15,8 +15,8 @@ import {CHROME} from './helpers.mjs';
 
 const CORE = JSON.parse(readFileSync(join(REPO_ROOT, 'templates/manifest.core.json'), 'utf8'));
 const CORE_IDS = CORE.templates.map((t) => t.id);
-// The core manifest names no layers; copyRepo adds one either way.
-const LAYER = (CORE.layers || [])[0] || 'templates/manifest.extra.json';
+// A layer of the test's own, listed before the core templates; copyRepo names it in place of the real ones.
+const LAYER = 'templates/manifest.extra.json';
 
 /** A copy of what the server loads, with some files replaced: {relative path: text}. */
 function copyRepo(replace) {
