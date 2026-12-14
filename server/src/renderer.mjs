@@ -23,6 +23,7 @@ import {tidyLastPage, TIDY} from './tidy.mjs';
 import {LIMITS} from './options.mjs';
 import {REPO_ROOT, SERVER_ROOT} from './paths.mjs';
 import {MAX_EXPANDED_BYTES} from './config.mjs';
+import {LOCAL_LAYER} from '../../js/template-registry.js';
 import {checkFonts, FONT_LOAD_TIMEOUT_MS} from '../../js/font-check.js';
 import {FONT_FAMILIES} from '../../js/fonts.js';
 import {checkImages, layoutViewportPx, MIN_PPI} from '../../js/image-check.js';
@@ -137,6 +138,8 @@ export function createRenderer({pool, timeoutMs = RENDER_TIMEOUT_MS, acquireTime
                 if (file) {
                     return await route.fulfill({status: 200, contentType: assetContentType(file), body: await cachedFile(file)});
                 }
+                // No local template layer is the usual case: a plain 404, not a blocked request to warn about.
+                if (url === `${RENDER_ORIGIN}/${LOCAL_LAYER}`) return await route.fulfill({status: 404, body: ''});
                 blocked.add(blockedLabel(url));
                 return await route.abort('blockedbyclient');
             } catch {
