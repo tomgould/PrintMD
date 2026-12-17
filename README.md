@@ -137,6 +137,9 @@ port, so the service accepts requests addressed to that port too.
   folder is watched. Files added, edited or removed outside PrintMD are added, reloaded or closed within a few seconds.
   Each section and subfolder loads closed and opens with a click, and **Close all** on its heading closes that folder's files. **Close all** at the top of the sidebar closes everything. Closing a file never touches it on disk;
   documents whose changes exist only in the browser ask first.
+- Order of the files in each folder: **Order folder files** in the sidebar switches between **Last updated** (newest
+  first, by the file's modified time; a subfolder sits by its newest file) and **A to Z**. The choice is remembered in
+  the browser, so each folder opens in the order you left it.
 - The sidebar is as wide as you need: drag its right edge (or focus the edge and use the arrow keys) so long file
   names fit, and double-click the edge to go back to the default width. Hovering a file shows its whole name.
 - Default folders (Defaults... in the sidebar, or Ctrl+K): **Save open folders as defaults** and PrintMD opens the same

@@ -59,6 +59,7 @@
     h.test('open a folder, follow edits, additions and removals, survive a reload, then Close all in folder', async () => {
         await resetStorage(store);
         localStorage.removeItem('printmd-folders');
+        localStorage.setItem('printmd-folder-sort', 'name');   // this test follows names; the sort test is in sidebar.test.html
         localStorage.removeItem('printmd-folder-hidden');
         localStorage.removeItem('printmd-folder-collapsed');
         const root = await navigator.storage.getDirectory();

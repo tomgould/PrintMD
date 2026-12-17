@@ -426,7 +426,7 @@ export async function runA11yKeys({log = console.log, shotsDir = null, groups = 
                 const rest = order.slice(nav.length + fmtCount);
                 // A fresh profile has no default folders saved: the one-line hint offers to load them from a file.
                 const want = ['sidebar-toggle', 'sidebar-new', 'sidebar-open', 'sidebar-open-folder', 'sidebar-close-all',
-                    'menu-folders-trigger', 'folder-notice-action', 'folder-notice-close', 'doc-filter', 'doc-open:Gamma', 'doc-del:Gamma', 'sidebar-resizer', 'editor'];
+                    'menu-folders-trigger', 'folder-notice-action', 'folder-notice-close', 'sidebar-sort', 'doc-filter', 'doc-open:Gamma', 'doc-del:Gamma', 'sidebar-resizer', 'editor'];
                 assert(JSON.stringify(rest) === JSON.stringify(want), 'sidebar then editor (one stop per list): ' + JSON.stringify(rest));
             });
 

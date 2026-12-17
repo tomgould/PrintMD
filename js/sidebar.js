@@ -28,6 +28,13 @@ import {safeGet, safeSet, safeRemove} from './safe-storage.js';
 
 const SIDEBAR_KEY = 'printmd-sidebar-collapsed';
 const SIDEBAR_WIDTH_KEY = 'printmd-sidebar-width';
+/** The folder view's order, remembered per browser: 'recent' (newest first) or 'name' (A to Z). */
+export const SORT_KEY = 'printmd-folder-sort';
+export const SORT_DEFAULT = 'recent';
+export function readSort() {
+    const v = safeGet(SORT_KEY);
+    return v === 'name' || v === 'recent' ? v : SORT_DEFAULT;
+}
 const WIDTH_DEFAULT = 220, WIDTH_MIN = 160, WIDTH_MAX = 600, WIDTH_STEP = 20, WIDTH_BIG_STEP = 80;
 // Where older versions remembered opened folders across reloads: cleared, as folders now load closed.
 const OLD_FOLDER_KEYS = ['printmd-folder-collapsed', 'printmd-folder-expanded'];
@@ -82,10 +89,12 @@ export function baseName(d) {
  * A folder's documents as a tree of its subfolders, built from their paths
  * (folderPath, "chapters/one.md"): a subfolder with no documents left is not listed.
  * @param {object[]} docs
- * @returns {{name: string, path: string, count: number, dirs: object[], files: object[]}}
- *   each level's dirs before its files, both by name; count is every file under it
+ * @param {'name'|'recent'} [order]  'name' (A to Z, the default) or 'recent': newest first by the
+ *   file's last-modified time (else updatedAt), a subfolder by the newest file under it
+ * @returns {{name: string, path: string, count: number, newest: number, dirs: object[], files: object[]}}
+ *   each level's dirs before its files, both in `order`; count is every file under it
  */
-export function folderTree(docs) {
+export function folderTree(docs, order = 'name') {
     const root = {name: '', path: '', dirs: new Map(), files: []};
     for (const d of docs || []) {
         const parts = String(d.folderPath || '').split('/').filter(Boolean);
@@ -96,10 +105,20 @@ export function folderTree(docs) {
         }
         node.files.push(d);
     }
+    const stamp = (d) => Number(d.lastModified || d.updatedAt) || 0;
+    const byRecent = (x, y, nx, ny) => (y - x) || compareNames(nx, ny);
     const finish = (n) => {
-        const dirs = [...n.dirs.values()].sort((a, b) => compareNames(a.name, b.name)).map(finish);
-        const files = n.files.sort((a, b) => compareNames(baseName(a), baseName(b)));
-        return {name: n.name, path: n.path, count: files.length + dirs.reduce((t, x) => t + x.count, 0), dirs, files};
+        const dirs = [...n.dirs.values()].map(finish);
+        const files = n.files;
+        if (order === 'recent') {
+            dirs.sort((a, b) => byRecent(a.newest, b.newest, a.name, b.name));
+            files.sort((a, b) => byRecent(stamp(a), stamp(b), baseName(a), baseName(b)));
+        } else {
+            dirs.sort((a, b) => compareNames(a.name, b.name));
+            files.sort((a, b) => compareNames(baseName(a), baseName(b)));
+        }
+        const newest = Math.max(0, ...files.map(stamp), ...dirs.map((x) => x.newest));
+        return {name: n.name, path: n.path, count: files.length + dirs.reduce((t, x) => t + x.count, 0), newest, dirs, files};
     };
     return finish(root);
 }
@@ -141,6 +160,7 @@ export function formatRelTime(ts, now = Date.now()) {
  *   closeDoc         close one document of a folder (its row's button); it asks if it must
  *   closeFolder      Close all in folder
  *   reconnectFolder  ask again for permission to read a folder (after a reload)
+ *   sortSelect the folder view's order <select> (values recent, name), remembered in localStorage
  *   more       the Show more button after the list
  *   getStore   the store in use, read at call time (it is swapped if IndexedDB fails)
  *   removeDoc  delete a document; it reports its own failures
@@ -149,7 +169,8 @@ export function formatRelTime(ts, now = Date.now()) {
  */
 export function createSidebar({list, filter, more = null, editor, getStore, currentId, openDoc, removeDoc, confirm,
     announce = () => {}, searchDelayMs = SEARCH_DELAY_MS, getFolders = () => [], closeDoc = null,
-    closeFolder = null, reconnectFolder = null}) {
+    closeFolder = null, reconnectFolder = null, sortSelect = null}) {
+    let sortOrder = readSort();
     // The rows the arrow keys move between: documents and subfolders, not those in a closed folder.
     const ROWS = '.doc-item, .dir-item';
     const items = () => Array.from(list.querySelectorAll(ROWS)).filter((li) => !li.closest('.folder-docs[hidden]'));
@@ -546,7 +567,7 @@ export function createSidebar({list, filter, more = null, editor, getStore, curr
         const docsList = document.createElement('ul');
         docsList.className = 'folder-docs';
         docsList.setAttribute('aria-label', f.name);
-        if (isFolder) buildTree(folderTree(f.docs), docsList, f.id, 0);
+        if (isFolder) buildTree(folderTree(f.docs, sortOrder), docsList, f.id, 0);
         else for (const d of f.docs) docsList.appendChild(buildItem(d));
         if (isFolder) {
             const collapsed = !openFolders.has(f.id);
@@ -702,6 +723,14 @@ export function createSidebar({list, filter, more = null, editor, getStore, curr
                     const first = items()[0];
                     if (first) focusItem(first);
                 }
+            });
+        }
+        if (sortSelect) {
+            sortSelect.value = sortOrder;
+            sortSelect.addEventListener('change', () => {
+                sortOrder = sortSelect.value === 'name' ? 'name' : 'recent';
+                safeSet(SORT_KEY, sortOrder);
+                render();
             });
         }
         if (more) more.addEventListener('click', () => { showMore(); });

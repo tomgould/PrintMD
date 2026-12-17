@@ -562,6 +562,57 @@
         assert(m.titles().includes('a.md'), 'the folder file is found: ' + JSON.stringify(m.titles()));
     });
 
+    h.test('folderTree order recent: newest file first by last-modified, a subfolder by its newest file; name order is the default', async () => {
+        const doc = (p, t) => ({id: p, fileName: p.split('/').pop(), folderPath: p, lastModified: t});
+        const docs = [doc('a.md', 100), doc('z.md', 300), doc('m.md', 200), doc('old/x.md', 50), doc('new/y.md', 400), doc('new/b.md', 10)];
+        const r = folderTree(docs, 'recent');
+        assert(JSON.stringify(r.files.map((d) => d.folderPath)) === '["z.md","m.md","a.md"]', JSON.stringify(r.files.map((d) => d.folderPath)));
+        assert(JSON.stringify(r.dirs.map((d) => d.name)) === '["new","old"]', 'dirs by newest file: ' + JSON.stringify(r.dirs.map((d) => d.name)));
+        assert(JSON.stringify(r.dirs[0].files.map((d) => d.folderPath)) === '["new/y.md","new/b.md"]', 'inside a subfolder too');
+        const n = folderTree(docs);
+        assert(JSON.stringify(n.files.map((d) => d.folderPath)) === '["a.md","m.md","z.md"]', 'default is A to Z');
+        const tie = folderTree([doc('b.md', 5), doc('a.md', 5)], 'recent');
+        assert(tie.files[0].folderPath === 'a.md', 'equal times fall back to name');
+        const noMtime = folderTree([{id: '1', folderPath: 'p.md', updatedAt: 10}, {id: '2', folderPath: 'q.md', updatedAt: 20}], 'recent');
+        assert(noMtime.files[0].folderPath === 'q.md', 'updatedAt is used when there is no last-modified');
+    });
+
+    h.test('the sort select switches the folder order, and the choice is remembered for the next page load', async () => {
+        const f = await withFolder();
+        f.folders[0].docs = [
+            {id: 'f1', title: 'A', fileName: 'a.md', folderId: 'F', folderPath: 'a.md', lastModified: 100},
+            {id: 'f3', title: 'C', fileName: 'c.md', folderId: 'F', folderPath: 'c.md', lastModified: 300},
+            {id: 'f4', title: 'B', fileName: 'b.md', folderId: 'F', folderPath: 'b.md', lastModified: 200},
+        ];
+        localStorage.removeItem('printmd-folder-sort');
+        const sel = document.createElement('select');
+        sel.innerHTML = '<option value="recent">Last updated</option><option value="name">A to Z</option>';
+        const m = mount(f.store, {extra: {...f.extra, sortSelect: sel}});
+        await m.sidebar.render();
+        const order = (mm) => [...mm.fixture.querySelectorAll('.folder-group[data-folder-id="F"] > ul > .doc-item')].map((li) => li.querySelector('.doc-title').textContent);
+        assert(sel.value === 'recent', 'default is Last updated');
+        assert(JSON.stringify(order(m)) === '["c.md","b.md","a.md"]', 'recent: ' + JSON.stringify(order(m)));
+        f.folders[0].docs[0].lastModified = 900;     // a.md touched
+        await m.sidebar.render();
+        assert(order(m)[0] === 'a.md', 'a touched file moves to the top: ' + JSON.stringify(order(m)));
+        sel.value = 'name';
+        sel.dispatchEvent(new Event('change'));
+        await waitFor(() => JSON.stringify(order(m)) === '["a.md","b.md","c.md"]', 'A to Z order');
+        assert(localStorage.getItem('printmd-folder-sort') === 'name', 'stored');
+        // a new page load: a fresh sidebar and select open in the stored order
+        const sel2 = document.createElement('select');
+        sel2.innerHTML = sel.innerHTML;
+        const m2 = mount(f.store, {extra: {...f.extra, sortSelect: sel2}});
+        await m2.sidebar.render();
+        assert(sel2.value === 'name' && JSON.stringify(order(m2)) === '["a.md","b.md","c.md"]', 'remembered: ' + sel2.value);
+        localStorage.setItem('printmd-folder-sort', 'junk');
+        const sel3 = document.createElement('select');
+        sel3.innerHTML = sel.innerHTML;
+        mount(f.store, {extra: {...f.extra, sortSelect: sel3}}).sidebar.attach();
+        assert(sel3.value === 'recent', 'a bad stored value falls back to the default');
+        localStorage.removeItem('printmd-folder-sort');
+    });
+
     h.run();
 </script>
 </body>

@@ -579,7 +579,7 @@ export function createFolderSync(opts) {
                 id: f.id, name: f.name, status: f.status,
                 docs: [...f.files].sort((a, b) => comparePaths(a[0], b[0]))
                     .map(([path, e]) => ({id: e.id, title: e.title, fileName: e.fileName, folderId: f.id,
-                        folderPath: path, origin: 'disk', updatedAt: e.updatedAt, lastOpenedAt: e.lastOpenedAt})),
+                        folderPath: path, origin: 'disk', updatedAt: e.updatedAt, lastModified: e.lastModified, lastOpenedAt: e.lastOpenedAt})),
             }));
     }
 

@@ -308,6 +308,7 @@ const sidebar = createSidebar({
     closeDoc: (id) => closeFolderFile(id),
     closeFolder: (folderId) => closeFolderFiles(folderId),
     reconnectFolder: (folderId) => folderSync.reconnect(folderId),
+    sortSelect: byId('sidebar-sort'),
 });
 
 function renderSidebar() {

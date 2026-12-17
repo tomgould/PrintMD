@@ -222,6 +222,13 @@
             <span class="folder-progress-text" id="folder-progress-text"></span>
             <progress aria-label="Opening folder" id="folder-progress-bar" max="1" value="0"></progress>
         </div>
+        <div class="sidebar-sort">
+            <label for="sidebar-sort">Order folder files</label>
+            <select id="sidebar-sort" title="How the files in each folder are ordered">
+                <option value="recent">Last updated</option>
+                <option value="name">A to Z</option>
+            </select>
+        </div>
         <label class="visually-hidden" for="doc-filter">Search documents by title</label>
         <input id="doc-filter" class="doc-filter" type="text" placeholder="Search titles...  (Esc to clear)" autocomplete="off" spellcheck="false">
         <ul aria-label="Recent files" id="doc-list"></ul>

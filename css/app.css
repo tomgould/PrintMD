@@ -786,6 +786,8 @@ textarea::placeholder {
 .sidebar-head { display: flex; align-items: center; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
 .sidebar-title { font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
 .sidebar-actions { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px 6px; }
+.sidebar-sort { display: flex; align-items: center; gap: 6px; padding: 0 10px 6px; font-size: 11px; color: var(--text-muted); }
+.sidebar-sort select { font-size: 11px; padding: 2px 4px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; }
 .btn-mini { font-size: 11px; padding: 4px 10px; cursor: pointer; border: 1px solid var(--border); background: var(--bg); color: var(--text-muted); border-radius: 6px; font-weight: 500; transition: background var(--transition), color var(--transition), border-color var(--transition); }
 .btn-mini:hover { background: var(--surface); color: var(--text); border-color: var(--text-muted); }
 /* Default folders (js/folder-defaults.js): the sidebar's menu, its one-line notice and the Load dialog's rows */
