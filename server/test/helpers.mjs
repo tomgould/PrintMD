@@ -5,7 +5,7 @@
 import {execFileSync} from 'node:child_process';
 import {existsSync, mkdtempSync, writeFileSync, rmSync, readFileSync, readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join} from 'node:path';
+import {basename, join} from 'node:path';
 import {createServer} from 'node:http';
 import {loadConfig} from '../src/config.mjs';
 import {startApi} from '../src/runtime.mjs';
@@ -22,7 +22,32 @@ export const SHOWCASE = readFileSync(join(REPO_ROOT, 'markdown-showcase.md'), 'u
 export {DEFAULT_TEMPLATE, TEMPLATE_IDS};
 // Your own templates (templates/manifest.local.json) are not held to this repository's layout expectations.
 const LOCAL_FILE = new URL('../../templates/manifest.local.json', import.meta.url);
-const LOCAL_IDS = existsSync(LOCAL_FILE) ? JSON.parse(readFileSync(LOCAL_FILE, 'utf8')).templates.map((t) => t.id) : [];
+/**
+ * The template ids a local manifest lists. A manifest that cannot be read, does not parse or has no
+ * templates list is skipped with one message, as the registry skips it (js/template-registry.js, readLayer),
+ * so a broken manifest of your own never fails every server test file on import. The message names the
+ * file and the fault only, never the file's content.
+ * @param {URL|string} [file] the manifest; templates/manifest.local.json by default
+ * @param {(line: string) => void} [warn] where the message goes
+ * @returns {string[]}
+ */
+export function localTemplateIds(file = LOCAL_FILE, warn = (line) => console.warn(line)) {
+    if (!existsSync(file)) return [];
+    const name = basename(file instanceof URL ? file.pathname : String(file));
+    const skip = (why) => {
+        warn(`${name}: ${why}; its templates are skipped`);
+        return [];
+    };
+    let manifest;
+    try {
+        manifest = JSON.parse(readFileSync(file, 'utf8'));
+    } catch (e) {
+        return skip(e instanceof SyntaxError ? 'not valid JSON' : 'could not be read');
+    }
+    if (!manifest || !Array.isArray(manifest.templates)) return skip('no "templates" list');
+    return manifest.templates.map((t) => t && t.id).filter((id) => typeof id === 'string');
+}
+const LOCAL_IDS = localTemplateIds();
 /** The repository's templates: the ids in TEMPLATE_IDS that are not local ones. */
 export const OWN_TEMPLATE_IDS = TEMPLATE_IDS.filter((id) => !LOCAL_IDS.includes(id));
 /** `template=<the default>`, for a query string. */
