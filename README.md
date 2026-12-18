@@ -181,7 +181,9 @@ fonts from the app itself); `js/fonts.js` lists what is there.
 
 Templates of your own that should stay out of the repository go in folders under `templates/`, listed in
 `templates/manifest.local.json` (same shape, no `layers`). They are listed after the built-in ones, so the default does
-not change. Keep them out of Git with `.git/info/exclude`.
+not change. The repository's `.gitignore` keeps them out of Git: it ignores `templates/manifest.local.json` and every
+folder named `templates/local-<name>/`, so name your folders that way. A folder with another name is not ignored: add
+it to `.git/info/exclude` yourself, in every clone.
 
 ## Tests
 

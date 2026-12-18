@@ -4,3 +4,7 @@ node_modules/
 server/node_modules/
 *.idea*
 docs/review/
+
+# Templates of your own (README, "Templates"): the local manifest and private template folders
+templates/manifest.local.json
+templates/local-*/
