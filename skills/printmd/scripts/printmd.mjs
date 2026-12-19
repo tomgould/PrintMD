@@ -24,6 +24,16 @@ import {existsSync, readFileSync, realpathSync, statSync, writeFileSync} from 'n
 import {basename, dirname, extname, isAbsolute, join, relative, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
+/** True when this file is the program being run. The skill is installed as a symlink, so argv[1] is resolved first. */
+function isMainModule() {
+    if (!process.argv[1]) return false;
+    try {
+        return import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href;
+    } catch {
+        return false;
+    }
+}
+
 const DEFAULT_URL = 'http://127.0.0.1:5787';
 /** The "service" field of PrintMD's health answer. */
 export const SERVICE_ID = 'printmd';
@@ -335,7 +345,7 @@ async function main(argv) {
     }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isMainModule()) {
     main(process.argv.slice(2)).catch((err) => {
         if (err instanceof Failure) {
             console.error(err.message);
