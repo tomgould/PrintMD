@@ -99,6 +99,32 @@
         });
     }
 
+    h.test('folderLinkPath: only relative links to Markdown files inside the folder', async () => {
+        const cases = [
+            ['INDEX.md', 'reports/a.md', 'reports/a.md'],
+            ['INDEX.md', './reports/done/a%20b.md#part', 'reports/done/a b.md'],
+            ['reports/a.md', '../INDEX.md', 'INDEX.md'],
+            ['reports/a.md', 'b.markdown?x=1', 'reports/b.markdown'],
+            ['INDEX.md', '../other.md', null],
+            ['reports/a.md', '../../other.md', null],
+            ['INDEX.md', '/reports/a.md', null],
+            ['INDEX.md', '//host/a.md', null],
+            ['INDEX.md', 'https://example.com/a.md', null],
+            ['INDEX.md', 'file:a.md', null],
+            ['INDEX.md', 'reports\\a.md', null],
+            ['INDEX.md', 'reports%2Fa.md', null],
+            ['INDEX.md', '%E0%A4%A.md', null],
+            ['INDEX.md', 'photo.png', null],
+            ['INDEX.md', 'reports/', null],
+            ['INDEX.md', '#part', null],
+            ['INDEX.md', '', null],
+        ];
+        for (const [from, href, want] of cases) {
+            const got = fs.folderLinkPath(from, href);
+            assert(got === want, `${from} + ${href}: ${got}, not ${want}`);
+        }
+    });
+
     h.test('isMarkdownName, diffFolder and comparePaths', async () => {
         assert(fs.isMarkdownName('a.md') && fs.isMarkdownName('B.MARKDOWN') && !fs.isMarkdownName('a.txt') && !fs.isMarkdownName('.hidden.md'), 'names');
         const d = fs.diffFolder(new Map([['a.md', 1], ['b.md', 2], ['c.md', 3]]), new Map([['a.md', 1], ['b.md', 5], ['d.md', 1]]));

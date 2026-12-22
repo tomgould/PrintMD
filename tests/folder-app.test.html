@@ -144,6 +144,44 @@
         }
     });
 
+    h.test('a link to another file of the folder opens it in the app; every other link is left alone', async () => {
+        await resetStorage(store);
+        for (const k of ['printmd-folders', 'printmd-folder-hidden']) localStorage.removeItem(k);
+        const root = await navigator.storage.getDirectory();
+        const name = 'printmd-link-test-' + Date.now();
+        const dir = await root.getDirectoryHandle(name, {create: true});
+        try {
+            const index = '# Index\n\n[One](reports/one%20a.md) [Gone](reports/gone.md) [Out](../out.md) [Web](https://example.com/one.md)';
+            const reports = await dir.getDirectoryHandle('reports', {create: true});
+            await write(dir, 'INDEX.md', index);
+            await write(reports, 'one a.md', '# One\n\n[Back](../INDEX.md)');
+            await boot();
+            win.showDirectoryPicker = async () => dir;
+            doc.getElementById('sidebar-open-folder').click();
+            const link = (text) => [...doc.querySelectorAll('#preview a')].find((a) => a.textContent === text);
+            await waitFor(() => editorText() === index && link('One'), 'INDEX.md open');
+            // Seen after the app's own handlers; the default is then stopped, so no tab opens here.
+            let handled = null;
+            win.addEventListener('click', (e) => { handled = e.defaultPrevented; e.preventDefault(); });
+            const click = (text, opts = {}) => {
+                handled = null;
+                link(text).dispatchEvent(new win.MouseEvent('click', {bubbles: true, cancelable: true, ...opts}));
+                return handled;
+            };
+            for (const text of ['Gone', 'Out', 'Web']) assert(click(text) === false, text + ' is left to the browser');
+            assert(click('One', {ctrlKey: true}) === false, 'Ctrl+click is left to the browser');
+            await sleep(100);
+            assert(editorText() === index, 'INDEX.md is still open');
+            assert(click('One') === true, 'the link is handled');
+            await waitFor(() => editorText().startsWith('# One') && link('Back'), 'one a.md open');
+            assert(click('Back') === true, 'the link back is handled');
+            await waitFor(() => editorText() === index, 'INDEX.md open again');
+            assert(await (await (await dir.getFileHandle('INDEX.md')).getFile()).text() === index, 'the file is untouched');
+        } finally {
+            await root.removeEntry(name, {recursive: true}).catch(() => {});
+        }
+    });
+
     h.test('default folders: saved, closed, back after a reload (closed, in order); after a site data clear, loaded from the file', async () => {
         await resetStorage(store);
         for (const k of ['printmd-folders', 'printmd-folder-hidden', 'printmd-defaults-hint-dismissed']) localStorage.removeItem(k);

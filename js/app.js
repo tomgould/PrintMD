@@ -1837,6 +1837,18 @@ function wireUI() {
         if (target) target.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'start'});
     });
 
+    // -- Links between the files of an open folder ---------------------------
+    // A relative link to another Markdown file of the open doc's folder opens that
+    // file here. Every other link keeps its new tab, and so does a click with a key held.
+    previewPane.addEventListener('click', (e) => {
+        if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        const a = e.target.closest('a[href]');
+        const id = a && folderSync.linkedDoc(docManager.currentId, a.getAttribute('href'));
+        if (!id) return;
+        e.preventDefault();
+        openDocument(id);
+    });
+
     // -- Event listeners ------------------------------------------------------
 
     editor.addEventListener('input', () => {

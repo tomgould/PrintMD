@@ -80,6 +80,30 @@ export function comparePaths(a, b) {
     return la < lb ? -1 : la > lb ? 1 : 0;
 }
 
+/**
+ * The path in a folder that a link in one of its files points to, or null when the
+ * link is not a relative link to a Markdown file inside the folder. A "#part" or
+ * "?query" after the file name is dropped.
+ * @param {string} fromPath  the linking file's path in the folder ("index.md", "chapters/one.md")
+ * @param {string} href      the link as written ("reports/a%20b.md", "../index.md")
+ */
+export function folderLinkPath(fromPath, href) {
+    const raw = String(href || '').replace(/[?#].*$/s, '');
+    // An address with a scheme, an absolute path, or a backslash (which URLs read as a slash).
+    if (!raw || raw.startsWith('/') || raw.includes('\\') || /^[a-z][a-z0-9+.-]*:/i.test(raw)) return null;
+    const parts = String(fromPath || '').split('/').slice(0, -1);
+    for (const piece of raw.split('/')) {
+        let name;
+        try { name = decodeURIComponent(piece); } catch (_e) { return null; }
+        if (name.includes('/')) return null;
+        if (name === '' || name === '.') continue;
+        if (name !== '..') parts.push(name);
+        else if (parts.length) parts.pop();
+        else return null;   // above the folder
+    }
+    return isMarkdownName(parts[parts.length - 1]) ? parts.join('/') : null;
+}
+
 /** path -> lastModified, from a scan's path -> {handle, lastModified, file}: what diffFolder compares. */
 export function lastModifiedOf(scanned) {
     return new Map([...scanned].map(([path, s]) => [path, s.lastModified]));
@@ -564,6 +588,14 @@ export function createFolderSync(opts) {
         onChanged();
     }
 
+    /** The id of the doc a link in an open doc points to, when both are files of one open folder; else null. */
+    function linkedDoc(docId, href) {
+        const from = folderOf(docId);
+        const path = from && folderLinkPath(from.path, href);
+        const e = path && folders.get(from.folderId).files.get(path);
+        return e ? e.id : null;
+    }
+
     /** Update a listed doc's title after a save, so the folder section shows it. */
     function noteSaved(doc) {
         if (!doc || !doc.folderId) return;
@@ -584,7 +616,7 @@ export function createFolderSync(opts) {
     }
 
     return {
-        load, openFolder, openHandle, reconnect, reconnectAll, restore, snapshot, checkAll, closeFolder, forgetDocs, docIds, folderOf, noteSaved, list,
+        load, openFolder, openHandle, reconnect, reconnectAll, restore, snapshot, checkAll, closeFolder, forgetDocs, docIds, folderOf, linkedDoc, noteSaved, list,
         start, stop,
         get supported() { return !!pickerOf(); },
         get watching() { return timer != null; },

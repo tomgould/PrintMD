@@ -137,6 +137,8 @@ port, so the service accepts requests addressed to that port too.
   folder is watched. Files added, edited or removed outside PrintMD are added, reloaded or closed within a few seconds.
   Each section and subfolder loads closed and opens with a click, and **Close all** on its heading closes that folder's files. **Close all** at the top of the sidebar closes everything. Closing a file never touches it on disk;
   documents whose changes exist only in the browser ask first.
+- Links between files of an open folder: a click in the preview on a relative link to another Markdown file of the same
+  folder (`reports/one.md`, `../index.md`) opens that file in PrintMD. Other links open in a new tab.
 - Order of the files in each folder: **Order folder files** in the sidebar switches between **Last updated** (newest
   first, by the file's modified time; a subfolder sits by its newest file) and **A to Z**. The choice is remembered in
   the browser, so each folder opens in the order you left it.
